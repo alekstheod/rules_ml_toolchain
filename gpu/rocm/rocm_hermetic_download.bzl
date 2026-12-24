@@ -2,6 +2,10 @@
 
 _DISTRIBUTION_PATH = "rocm_dist"
 
+_ROCM_PATH = "ROCM_PATH"
+_ROCM_DISTRO_URL = "ROCM_DISTRO_URL"
+_ROCM_DISTRO_HASH = "ROCM_DISTRO_HASH"
+
 def _tpl_path(repository_ctx, labelname):
     """Returns the path to a template file."""
     return repository_ctx.path(Label("//gpu/rocm:{}".format(labelname)))
@@ -11,11 +15,25 @@ def _get_file_name(url):
     last_slash_index = url.rfind("/")
     return url[last_slash_index + 1:]
 
+def _check_distro_env(name, value, description):
+    """Fails if a variable required to download the distribution is not set."""
+    if not value:
+        fail(
+            "{} environment variable is not set. ".format(name) +
+            "Please set it to the {} of the ROCm distribution tarball, ".format(description) +
+            "or set ROCM_PATH to use a local ROCm installation.",
+        )
+
 def _rocm_hermetic_download_impl(repository_ctx):
     """Symlinks a local ROCm or downloads and extracts a ROCm tarball."""
-    rocm_path = repository_ctx.attr.rocm_path
-    url = repository_ctx.attr.url
-    sha256 = repository_ctx.attr.sha256
+    rocm_path = repository_ctx.getenv(_ROCM_PATH, "")
+    url = repository_ctx.getenv(_ROCM_DISTRO_URL, "")
+    sha256 = repository_ctx.getenv(_ROCM_DISTRO_HASH, "")
+
+    # Without a local ROCm, the distribution has to be downloaded
+    if repository_ctx.getenv("TF_NEED_ROCM", "0") == "1" and not rocm_path:
+        _check_distro_env(_ROCM_DISTRO_URL, url, "URL")
+        _check_distro_env(_ROCM_DISTRO_HASH, sha256, "SHA256 hash")
 
     repository_ctx.file(".index")
 
@@ -59,18 +77,13 @@ def _rocm_hermetic_download_impl(repository_ctx):
 
 rocm_hermetic_download = repository_rule(
     implementation = _rocm_hermetic_download_impl,
-    attrs = {
-        "rocm_path": attr.string(
-            default = "",
-            doc = "Local ROCm installation to use instead of downloading url.",
-        ),
-        "url": attr.string(
-            default = "",
-            doc = "URL of the ROCm redistributable tarball to download. Without rocm_path or url and sha256, creates a dummy BUILD file.",
-        ),
-        "sha256": attr.string(
-            default = "",
-            doc = "SHA256 hash of the ROCm redistributable tarball. If not set, creates a dummy BUILD file.",
-        ),
-    },
+    doc = """Provides a ROCm distribution, configured through environment variables:
+
+  * `ROCM_PATH`: Local ROCm installation to use instead of downloading one.
+  * `ROCM_DISTRO_URL`: URL of the ROCm distribution tarball to download.
+  * `ROCM_DISTRO_HASH`: SHA256 hash of the ROCm distribution tarball.
+  * `TF_NEED_ROCM`: If "1", either `ROCM_PATH` or both `ROCM_DISTRO_URL` and
+    `ROCM_DISTRO_HASH` must be set. Otherwise a missing distribution results in
+    a dummy repository.
+""",
 )

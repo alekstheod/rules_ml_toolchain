@@ -24,37 +24,12 @@ load(
     "rocm_hermetic_download",
 )
 
-def _rocm_hermetic_download_ext_impl(mctx):
+def _rocm_hermetic_download_ext_impl(_mctx):
     """Implementation of the rocm_hermetic_download_ext module extension."""
 
-    # Get the local ROCm, or the distribution URL and hash, from environment variables
-    rocm_path = mctx.os.environ.get("ROCM_PATH", "")
-    rocm_url = mctx.os.environ.get("ML_TOOLCHAIN_HIPCC_ROCM_DISTRO_URL", "")
-    rocm_sha256 = mctx.os.environ.get("ML_TOOLCHAIN_HIPCC_ROCM_DISTRO_HASH", "")
-    tf_need_rocm = mctx.os.environ.get("TF_NEED_ROCM", "0")
-
-    # Without ROCM_PATH, ROCm needs a URL and hash
-    if tf_need_rocm == "1" and not rocm_path:
-        if not rocm_url:
-            fail(
-                "ML_TOOLCHAIN_HIPCC_ROCM_DISTRO_URL environment variable is not set. " +
-                "Please set it to the URL of the ROCm distribution tarball or override the extension to provide your custom downloader.",
-            )
-
-        if not rocm_sha256:
-            fail(
-                "ML_TOOLCHAIN_HIPCC_ROCM_DISTRO_HASH environment variable is not set. " +
-                "Please set it to the SHA256 hash of the ROCm distribution tarball or override the extension to provide your custom downloader.",
-            )
-
-    # Download the ROCm distribution for testing (URL and SHA256 from environment variables)
-    # If URL/hash are empty, this creates a dummy BUILD file
-    rocm_hermetic_download(
-        name = "rocm_hermetic_dist",
-        rocm_path = rocm_path,
-        url = rocm_url,
-        sha256 = rocm_sha256,
-    )
+    # Provide the ROCm distribution for testing. The rule itself reads ROCM_PATH,
+    # ROCM_DISTRO_URL and ROCM_DISTRO_HASH from the environment.
+    rocm_hermetic_download(name = "rocm_hermetic_dist")
 
     # Create config_rocm_hipcc for testing using the hermetic distribution
     # Note: Production consumers should create their own config_rocm_hipcc
@@ -67,15 +42,10 @@ def _rocm_hermetic_download_ext_impl(mctx):
 
 rocm_hermetic_download_ext = module_extension(
     implementation = _rocm_hermetic_download_ext_impl,
-    environ = [
-        "TF_NEED_ROCM",
-        "ROCM_PATH",
-        "ML_TOOLCHAIN_HIPCC_ROCM_DISTRO_URL",
-        "ML_TOOLCHAIN_HIPCC_ROCM_DISTRO_HASH",
-    ],
     doc = """ROCm hermetic download module extension for testing.
 
-This extension downloads a hardcoded ROCm distribution and creates config_rocm_hipcc
+This extension provides the ROCm distribution selected by the ROCM_DISTRO_URL and
+ROCM_DISTRO_HASH (or ROCM_PATH) environment variables and creates config_rocm_hipcc
 for testing purposes only. For production use, consumers should provide their own
 ROCm installation and config_rocm_hipcc.
 
